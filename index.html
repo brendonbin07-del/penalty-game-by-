@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+<meta charset="UTF-8">
+<title>משחק פנדלים פשוט</title>
+<style>
+  body { margin:0; font-family:Arial; text-align:center; background:#2c3e50; color:white; }
+  #homeScreen, #gameScreen { display:none; }
+  #homeScreen { display:flex; flex-direction:column; justify-content:center; align-items:center; height:100vh; }
+  button { padding:12px 25px; margin:10px; border:none; border-radius:10px; cursor:pointer; font-size:20px; background:#f1c40f; color:#2c3e50; font-weight:bold; }
+  button:hover { background:#f39c12; }
+  #gameCanvas { background:#27ae60; display:block; margin:20px auto; border:3px solid white; border-radius:10px; }
+  #score { font-size:20px; margin-top:10px; }
+  #credit { position:fixed; top:5px; right:10px; font-size:14px; color:#ecf0f1; }
+</style>
+</head>
+<body>
+  <!-- קרדיט -->
+  <div id="credit">by Brendon Biniashvili</div>
+
+  <!-- מסך בית -->
+  <div id="homeScreen">
+    <h1>⚽ משחק פנדלים ⚽</h1>
+    <p>שחקן בועט: גרור את הכדור עם העכבר – הוא יבעט לכיוון השחרור.</p>
+    <p>שחקן שוער: חצים ← → כדי לזוז ולעצור.</p>
+    <p>שני שחקנים בתורות. מי שמגיע ל־5 גולים או 5 עצירות – מנצח.</p>
+    <button onclick="startGame()">התחלה</button>
+    <button onclick="exitGame()">יציאה</button>
+  </div>
+
+  <!-- מסך משחק -->
+  <div id="gameScreen">
+    <canvas id="gameCanvas" width="500" height="400"></canvas>
+    <div id="score">גולים: 0 | עצירות: 0 | תור: שחקן 1</div>
+  </div>
+
+<script>
+const homeScreen = document.getElementById("homeScreen");
+const gameScreen = document.getElementById("gameScreen");
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const scoreDiv = document.getElementById("score");
+
+let ball, goalie, goals, saves, currentPlayer, gameRunning, shotInProgress;
+let keys={};
+
+function startGame(){
+  homeScreen.style.display="none";
+  gameScreen.style.display="block";
+  resetGame();
+  gameRunning=true;
+  loop();
+}
+function exitGame(){
+  homeScreen.style.display="flex";
+  gameScreen.style.display="none";
+  gameRunning=false;
+}
+function resetGame(){
+  goals=0; saves=0; currentPlayer=1;
+  resetBall();
+  resetGoalie();
+  updateScore();
+}
+function resetBall(){
+  ball={x:250,y:330,r:15,vx:0,vy:0,dragging:false,startX:0,startY:0};
+  shotInProgress=false;
+}
+function resetGoalie(){
+  goalie={x:220,y:60,w:60,h:20,speed:5,jump:0};
+}
+function updateScore(){
+  scoreDiv.textContent=`גולים: ${goals} | עצירות: ${saves} | תור: שחקן ${currentPlayer}`;
+}
+
+// ציור
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // שער
+  ctx.fillStyle="white";
+  ctx.fillRect(150,20,200,10);
+
+  // שוער
+  ctx.fillStyle="blue";
+  ctx.fillRect(goalie.x,goalie.y-goalie.jump,goalie.w,goalie.h);
+
+  // שחקן מאחורי הכדור
+  let playerX = 250, playerY = 360;
+  ctx.fillStyle="red";
+  ctx.fillRect(playerX-10, playerY-30, 20, 30); // גוף
+  ctx.beginPath();
+  ctx.arc(playerX, playerY-40, 10, 0, Math.PI*2); // ראש
+  ctx.fillStyle="pink";
+  ctx.fill();
+
+  // כדור
+  ctx.beginPath();
+  ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
+  ctx.fillStyle="white";
+  ctx.fill();
+  ctx.stroke();
+
+  // חץ בזמן גרירה
+  if(ball.dragging){
+    ctx.beginPath();
+    ctx.moveTo(ball.startX, ball.startY);
+    ctx.lineTo(mouseX, mouseY);
+    ctx.strokeStyle="red";
+    ctx.lineWidth=3;
+    ctx.stroke();
+
+    // ראש חץ
+    let angle = Math.atan2(mouseY - ball.startY, mouseX - ball.startX);
+    ctx.beginPath();
+    ctx.moveTo(mouseX, mouseY);
+    ctx.lineTo(mouseX - 10*Math.cos(angle-Math.PI/6), mouseY - 10*Math.sin(angle-Math.PI/6));
+    ctx.lineTo(mouseX - 10*Math.cos(angle+Math.PI/6), mouseY - 10*Math.sin(angle+Math.PI/6));
+    ctx.closePath();
+    ctx.fillStyle="red";
+    ctx.fill();
+  }
+}
+
+// עדכון
+function update(){
+  if(shotInProgress){
+    ball.x+=ball.vx;
+    ball.y+=ball.vy;
+    ball.vx*=0.98;
+    ball.vy*=0.98;
+
+    if(ball.y < 70 && ball.vy<0){
+      if(ball.x > goalie.x && ball.x < goalie.x+goalie.w){
+        saves++;
+      } else {
+        goals++;
+      }
+      finishShot();
+    }
+    if(ball.x<ball.r || ball.x>canvas.width-ball.r){ ball.vx*=-0.5; }
+    if(ball.y>canvas.height-ball.r){ ball.y=canvas.height-ball.r; ball.vy*=-0.5; }
+  }
+
+  if(keys["ArrowLeft"]) goalie.x-=goalie.speed;
+  if(keys["ArrowRight"]) goalie.x+=goalie.speed;
+  goalie.x=Math.max(0,Math.min(canvas.width-goalie.w,goalie.x));
+  if(keys["ArrowLeft"]||keys["ArrowRight"]){ goalie.jump=10; }
+  if(goalie.jump>0) goalie.jump-=0.5;
+}
+
+// סיום בעיטה
+function finishShot(){
+  shotInProgress=false;
+
+  if(goals>=5 || saves>=5){
+    alert(goals>=5 ? "ניצחון לשחקן "+currentPlayer : "השוער ניצח!");
+    resetGame();
+  } else {
+    currentPlayer = currentPlayer===1 ? 2 : 1;
+    resetBall();
+    resetGoalie();
+  }
+
+  updateScore();
+}
+
+// לולאת משחק
+function loop(){
+  if(gameRunning){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+}
+
+// שליטת עכבר
+let mouseX=0, mouseY=0;
+
+canvas.addEventListener("mousedown",e=>{
+  let dx=e.offsetX-ball.x, dy=e.offsetY-ball.y;
+  if(Math.sqrt(dx*dx+dy*dy)<ball.r){ 
+    ball.dragging=true; 
+    ball.startX=ball.x; 
+    ball.startY=ball.y; 
+    mouseX=e.offsetX; 
+    mouseY=e.offsetY;
+  }
+});
+canvas.addEventListener("mousemove",e=>{
+  if(ball.dragging){
+    mouseX=e.offsetX;
+    mouseY=e.offsetY;
+  }
+});
+canvas.addEventListener("mouseup",e=>{
+  if(ball.dragging){
+    // וקטור מהכדור לכיוון השחרור
+    let dx = mouseX - ball.startX;
+    let dy = mouseY - ball.startY;
+
+    ball.vx = dx / 10;   
+    ball.vy = dy / 10;
+
+    ball.dragging=false;
+    shotInProgress=true;
+  }
+});
+
+// שליטת מקלדת
+document.addEventListener("keydown",e=>{keys[e.key]=true;});
+document.addEventListener("keyup",e=>{keys[e.key]=false;});
+</script>
+</body>
+</html>
